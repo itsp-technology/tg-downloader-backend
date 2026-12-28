@@ -9,10 +9,14 @@ export interface QueueItemState {
   speed: string;
   eta: string;
   status: "pending" | "downloading" | "paused" | "completed" | "error" | "cancelled";
+  retryCount?: number;
+  statusText?: string;
 }
 
 interface Props {
   queue: QueueItemState[];
+  concurrency: number;
+  onConcurrencyChange: (c: number) => void;
   onStopItem: (id: number) => void;
   onResumeItem: (id: number) => void;
   onCancelItem: (id: number) => void;
@@ -21,6 +25,8 @@ interface Props {
 
 export const DownloadQueueList: React.FC<Props> = ({
   queue,
+  concurrency,
+  onConcurrencyChange,
   onStopItem,
   onResumeItem,
   onCancelItem,
@@ -29,6 +35,7 @@ export const DownloadQueueList: React.FC<Props> = ({
   if (queue.length === 0) return null;
 
   const completedCount = queue.filter((i) => i.status === "completed").length;
+  const activeCount = queue.filter((i) => i.status === "downloading").length;
 
   const getStatusColor = (status: QueueItemState["status"]) => {
     switch (status) {
@@ -49,27 +56,60 @@ export const DownloadQueueList: React.FC<Props> = ({
 
   return (
     <div style={{ marginTop: 24 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-        <h3 style={{ fontSize: "1.05rem", color: "#0f172a", margin: 0 }}>
-          Download Queue ({completedCount}/{queue.length} Finished)
-        </h3>
-        {completedCount > 0 && (
-          <button
-            type="button"
-            onClick={onClearCompleted}
-            style={{
-              padding: "4px 10px",
-              fontSize: "0.8rem",
-              background: "#f1f5f9",
-              border: "1px solid #cbd5e1",
-              borderRadius: 4,
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
-          >
-            🧹 Clean Completed ({completedCount})
-          </button>
-        )}
+      {/* Queue Toolbar: Concurrency + Counter + Clean Button */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 10 }}>
+        <div>
+          <h3 style={{ fontSize: "1.05rem", color: "#0f172a", margin: 0 }}>
+            Download Queue ({completedCount}/{queue.length} Finished)
+          </h3>
+          <span style={{ fontSize: "0.75rem", color: "#64748b" }}>
+            Active transfers: {activeCount} / {concurrency} slot(s)
+          </span>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {/* Concurrency Selector */}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", color: "#475569" }}>
+            <span style={{ fontWeight: 600 }}>Parallel:</span>
+            {[1, 2, 3].map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => onConcurrencyChange(val)}
+                style={{
+                  padding: "3px 8px",
+                  fontSize: "0.75rem",
+                  borderRadius: 4,
+                  border: "1px solid #cbd5e1",
+                  background: concurrency === val ? "#0f172a" : "#ffffff",
+                  color: concurrency === val ? "#ffffff" : "#334155",
+                  fontWeight: concurrency === val ? 700 : 500,
+                  cursor: "pointer",
+                }}
+              >
+                {val}x
+              </button>
+            ))}
+          </div>
+
+          {completedCount > 0 && (
+            <button
+              type="button"
+              onClick={onClearCompleted}
+              style={{
+                padding: "4px 10px",
+                fontSize: "0.8rem",
+                background: "#f1f5f9",
+                border: "1px solid #cbd5e1",
+                borderRadius: 4,
+                cursor: "pointer",
+                fontWeight: 600,
+              }}
+            >
+              🧹 Clean Completed
+            </button>
+          )}
+        </div>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -97,7 +137,7 @@ export const DownloadQueueList: React.FC<Props> = ({
                   fontWeight: 700,
                 }}
               >
-                {item.status}
+                {item.statusText || item.status}
               </span>
             </div>
 
@@ -113,7 +153,7 @@ export const DownloadQueueList: React.FC<Props> = ({
               />
             </div>
 
-            {/* Detail Metrics */}
+            {/* Metrics */}
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.75rem", color: "#64748b" }}>
               <span>
                 {item.percentage}% ({item.speed}) — {(item.downloadedBytes / (1024 * 1024)).toFixed(1)} / {(item.totalBytes / (1024 * 1024)).toFixed(1)} MB
@@ -121,7 +161,7 @@ export const DownloadQueueList: React.FC<Props> = ({
               <span>ETA: {item.eta}</span>
             </div>
 
-            {/* Row Action Controls: Stop, Resume, Cancel */}
+            {/* Row Controls */}
             <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
               {item.status === "downloading" && (
                 <button

@@ -179,8 +179,7 @@ app.post("/api/media/scan-channel", async (req: Request, res: Response): Promise
   }
 });
 
-// Pass-Through Stream (0 Bytes Server Storage)
-// Pass-Through Stream (0 Bytes Server Storage + True Byte Resumption)
+// Pass-Through Stream (0 Bytes Server Storage + True Byte Resumption + Rate-Limit Header Relay)
 app.get("/api/download/stream", async (req: Request, res: Response): Promise<any> => {
   try {
     const { channelId, messageId, offset = 0 } = req.query;
@@ -224,6 +223,12 @@ app.get("/api/download/stream", async (req: Request, res: Response): Promise<any
 
     res.end();
   } catch (err: any) {
+    // Intercept Telegram FLOOD_WAIT_X and return HTTP 429 with Retry-After header
+    const floodMatch = err?.message?.match(/FLOOD_WAIT_(\d+)/);
+    if (floodMatch && !res.headersSent) {
+      res.setHeader("Retry-After", floodMatch[1]);
+      return res.status(429).send(`FLOOD_WAIT_${floodMatch[1]}`);
+    }
     if (!res.headersSent) res.status(500).send(err?.message || "Stream failed");
   }
 });
